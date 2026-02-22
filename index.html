@@ -1,0 +1,84 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Socket.io Shooter</title>
+    <script src="https://cdn.socket.io/4.7.2/socket.io.min.js"></script>
+    <style>
+        body { margin: 0; overflow: hidden; background: #111; touch-action: none; }
+        canvas { display: block; }
+        #ui { position: absolute; top: 10px; left: 10px; color: white; font-family: sans-serif; pointer-events: none; }
+    </style>
+</head>
+<body>
+    <div id="ui">Игроков: <span id="count">0</span></div>
+    <canvas id="game"></canvas>
+
+    <script>
+        const socket = io('http://localhost:3000'); // Замените на IP сервера для игры по сети
+        const canvas = document.getElementById('game');
+        const ctx = canvas.getContext('2d');
+        
+        canvas.width = window.innerWidth;
+        canvas.height = window.innerHeight;
+
+        let players = {};
+        let myBullets = [];
+        let otherBullets = [];
+
+        socket.on('state', (serverPlayers) => {
+            players = serverPlayers;
+            document.getElementById('count').innerText = Object.keys(players).length;
+        });
+
+        socket.on('newBullet', (b) => { otherBullets.push(b); });
+
+        // Управление (упрощенное для примера)
+        window.addEventListener('pointermove', (e) => {
+            if (!players[socket.id]) return;
+            // Игрок следует за пальцем/курсором
+            players[socket.id].x = e.clientX;
+            players[socket.id].y = e.clientY;
+            socket.emit('move', { x: e.clientX, y: e.clientY });
+        });
+
+        window.addEventListener('pointerdown', (e) => {
+            const b = { x: e.clientX, y: e.clientY, vx: 0, vy: -10 }; // Пуля летит вверх
+            myBullets.push(b);
+            socket.emit('shoot', b);
+        });
+
+        function draw() {
+            ctx.fillStyle = '#111';
+            ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+            // Рисуем всех игроков
+            for (let id in players) {
+                const p = players[id];
+                ctx.fillStyle = p.color;
+                ctx.beginPath();
+                ctx.arc(p.x, p.y, 20, 0, Math.PI*2);
+                ctx.fill();
+            }
+
+            // Рисуем пули
+            ctx.fillStyle = 'yellow';
+            myBullets.forEach((b, i) => {
+                b.y += b.vy;
+                ctx.fillRect(b.x, b.y, 5, 5);
+                if(b.y < 0) myBullets.splice(i, 1);
+            });
+
+            otherBullets.forEach((b, i) => {
+                b.y += b.vy;
+                ctx.fillStyle = 'red';
+                ctx.fillRect(b.x, b.y, 5, 5);
+                if(b.y < 0) otherBullets.splice(i, 1);
+            });
+
+            requestAnimationFrame(draw);
+        }
+        draw();
+    </script>
+</body>
+</html>
